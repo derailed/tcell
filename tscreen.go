@@ -802,6 +802,16 @@ func (t *tScreen) hideCursor() {
 	}
 }
 
+// fitScreen resizes the cell buffer to the terminal size, and keeps t.w and t.h in
+// step with it. draw walks the buffer using t.w and t.h, so a buffer left smaller
+// than the recorded size makes drawCell read past the buffer edge: GetContent
+// answers with a width of 0, draw adds width-1 and steps back onto the same cell,
+// and the loop spins forever holding the screen lock.
+func (t *tScreen) fitScreen(w, h int) {
+	t.cells.Resize(w, h)
+	t.w = w
+	t.h = h
+}
 func (t *tScreen) draw() {
 	// clobber cursor position, because we're gonna change it all
 	t.cx = -1
@@ -921,10 +931,8 @@ func (t *tScreen) resize() {
 			t.cx = -1
 			t.cy = -1
 
-			t.cells.Resize(w, h)
+			t.fitScreen(w, h)
 			t.cells.Invalidate()
-			t.h = h
-			t.w = w
 			ev := NewEventResize(w, h)
 			_ = t.PostEvent(ev)
 		}
@@ -1642,7 +1650,7 @@ func (t *tScreen) engage() error {
 	}
 	t.running = true
 	if w, h, err := t.tty.WindowSize(); err == nil && w != 0 && h != 0 {
-		t.cells.Resize(w, h)
+		t.fitScreen(w, h)
 	}
 	stopQ := make(chan struct{})
 	t.stopQ = stopQ
